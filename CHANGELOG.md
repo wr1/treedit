@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 - 2026-11-09
+
+- Markdown preview: a Mermaid block that does not parse now shows one short line of error text instead
+  of Mermaid's full-screen error drawing. The library no longer parks its error picture in the page, and
+  any left over from an earlier render is removed.
 
 - Design mode: Minder's mind-map keys (phase1geo/Minder defaults). The mind map now has its own
   keyboard selection: click an item or press `→` on a state to enter it. On an item, `Tab` adds a child,

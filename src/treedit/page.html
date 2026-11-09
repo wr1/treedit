@@ -2102,7 +2102,9 @@ async function renderDiagram(kind, source, box, gen) {
     if (kind === 'mermaid') {
       const m = await loadMermaid();
       if (gen !== MDP.gen || !box.isConnected) return;
-      m.initialize({ startOnLoad: false, securityLevel: 'strict', theme: schemeDark() ? 'dark' : 'default' });
+      m.initialize({ startOnLoad: false, securityLevel: 'strict', theme: schemeDark() ? 'dark' : 'default', suppressErrorRendering: true });
+      try { await m.parse(source); }  // no error bombs parked in <body>, and the message names the line
+      catch (e) { throw new Error(String(e.message || e).split('\n')[0]); }
       const { svg } = await m.render('mmd-' + gen + '-' + Math.random().toString(36).slice(2), source);
       if (gen !== MDP.gen || !box.isConnected) return;
       box.innerHTML = svg; box.classList.remove('loading');
@@ -2115,6 +2117,7 @@ async function renderDiagram(kind, source, box, gen) {
       box.replaceChildren(img); box.classList.remove('loading');
     }
   } catch (e) {
+    document.querySelectorAll('[id^="dmmd-"]').forEach(n => n.remove());  // an older mermaid left its picture here
     if (gen === MDP.gen) { box.className = 'md-diagram bad'; box.textContent = kind + ': ' + (e.message || e); }
   }
 }

@@ -1,6 +1,6 @@
 [project]
 name = "treedit"
-version = "0.1.0"
+version = "0.1.1"
 description = "Review a directory tree with an agent: annotate files, leave feedback, edit in a browser or native window"
 authors = [{ name = "wr1", email = "8971152+wr1@users.noreply.github.com" }]
 requires-python = ">=3.12"

@@ -1,6 +1,6 @@
 [package]
 name = "treedit-app"
-version = "0.1.0"
+version = "0.1.1"
 description = "treedit in a native window"
 edition = "2021"
 license = "MIT"
