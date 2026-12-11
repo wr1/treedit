@@ -4,7 +4,7 @@ import json
 import subprocess
 
 from design_layout_eval import HERE, design_md, page_code
-from test_page_design import NODE, pytestmark as pytestmark
+from test_page_design import MULTI, NODE, pytestmark as pytestmark
 
 DOOR = (HERE / "fixtures" / "door-design.md").read_text("utf-8")  # frozen: examples/ is the user's to edit
 
@@ -297,3 +297,73 @@ def test_ctrl_z_and_ctrl_shift_z_are_undo_and_redo():
         "console.log(JSON.stringify([k('z'), k('Z', { shiftKey: true })]));",
     )
     assert r == [-1, 1]
+
+
+# ---------- several graph blocks in one file: one set of positions each, and the caret picks the block ----------
+
+
+def test_switching_blocks_keeps_each_blocks_positions_and_folds():
+    r = run(
+        MULTI,
+        """
+DZ.pos = {A:[10,20], B:[30,40]}; DZ.folded = new Set(['A']); DZ.active = 'A'; dzRefresh(); dzStash();
+const first = JSON.stringify(DZ.pos);
+dzShow(2);
+const second = { block: DZ.block, trees: Object.keys(DZ.model.trees), ids: DZ.model.nodes.map(n => n.id), own: JSON.stringify(DZ.pos) !== first };
+DZ.pos.A = [100,200]; DZ.folded.add('C');
+const payload = dzLayoutPayload();
+dzShow(1);
+const back = { block: DZ.block, same: JSON.stringify(DZ.pos) === first, folded: [...DZ.folded], active: DZ.active };
+console.log(JSON.stringify({ second, payload, back }));
+""",
+    )
+    assert r["second"] == {"block": 2, "trees": ["A", "C"], "ids": ["[*]", "A", "C"], "own": True}
+    assert r["payload"]["nodes"]["1:A"] == [10, 20] and r["payload"]["nodes"]["2:A"] == [100, 200]
+    assert sorted(r["payload"]["folded"]) == ["1:A", "2:C"]
+    assert r["back"] == {"block": 1, "same": True, "folded": ["A"], "active": "A"}
+
+
+def test_the_caret_picks_the_block_and_following_it_switches_the_graph():
+    r = run(
+        MULTI,
+        """
+S.file = { path: 'x.md', kind: 'text' }; document.activeElement = editor;
+const start = line => editor.value.split('\\n').slice(0, line).reduce((s, l) => s + l.length + 1, 0);
+const at = [0, 9, 15, 16, 28, 99].map(line => { editor.selectionStart = start(line); return dzCaretBlock(); });
+DZ.on = true; DZ.block = 1; dzRefresh(); DZ.skip = 0;
+editor.selectionStart = start(28); dzFollowCaret();
+const focusKept = document.activeElement === editor;
+dzToggle(false);
+console.log(JSON.stringify({ at, block: DZ.block, focusKept, skip: DZ.skip }));
+""",
+    )
+    assert r["at"] == [1, 1, 1, 2, 2, 2]
+    assert r["block"] == 2 and r["focusKept"] is True  # a switch never pulls focus out of the editor
+    assert r["skip"] == 2  # leaving by hand keeps auto-enter off for that block
+
+
+def test_a_bare_layout_key_is_the_first_blocks_and_prefixed_keys_are_kept_apart():
+    r = run(
+        MULTI,
+        """
+dzReadLayout({S1:[1,2], '2:S1':[3,4]}, ['S1', '2:S1 > child']);
+console.log(JSON.stringify({ one: DZ.blocks[1].pos, two: DZ.blocks[2].pos, f1: [...DZ.blocks[1].folded], f2: [...DZ.blocks[2].folded] }));
+""",
+    )
+    assert r == {"one": {"S1": [1, 2]}, "two": {"S1": [3, 4]}, "f1": ["S1"], "f2": ["S1 > child"]}
+
+
+def test_starting_a_graph_at_the_caret_puts_the_block_there():
+    md = "# Title\n\nIntro.\n\n## Later\n\nprose\n"
+    r = run(
+        md,
+        """
+S.file = { path: 'x.md', kind: 'text' }; DZ.on = true; DZ.block = 1; DZ.model = null;
+editor.selectionStart = editor.value.indexOf('## Later');
+const ok = dzStart();
+console.log(JSON.stringify({ ok, block: DZ.block, value: editor.value }));
+""",
+    )
+    assert r["ok"] is True and r["block"] == 1
+    assert r["value"].index("```mermaid") < r["value"].index("## Later")  # at the caret, not after the title
+    assert "treedit: design" in r["value"] and r["value"].count("```mermaid") == 1

@@ -797,7 +797,12 @@ def test_layout_sidecar(server, tree):
     assert side.read_text() == '{"version": 1, "files": {\n  "d.md": {"A":[1,-3],"B":[3,4]}\n}}\n'
     assert "treedit-layout" not in json.dumps(call(server, "GET", "/api/tree")[1]["tree"])  # hidden like .treedit-*
     assert call(server, "PUT", "/api/layout", {"path": "d.md", "nodes": {"A": "x"}})[0] == 400
+    # one design file, several graphs: keys are namespaced by the block's ordinal
+    two = {"1:A": [1, 2], "2:A": [3, 4]}
+    assert call(server, "PUT", "/api/layout", {"path": "d.md", "nodes": two, "folded": ["2:A > child"]})[0] == 200
+    assert call(server, "GET", "/api/layout?path=d.md")[1] == {"nodes": two, "folded": ["2:A > child"]}
     assert call(server, "PUT", "/api/layout", {"path": "d.md", "nodes": {}})[0] == 200
+    assert call(server, "PUT", "/api/layout", {"path": "d.md", "nodes": {}, "folded": []})[0] == 200
     assert not side.exists()
 
 

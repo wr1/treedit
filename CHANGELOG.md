@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Design mode: one Markdown file may hold several graphs. Every ```` ```mermaid ```` state diagram or
+  flowchart and every ```` ```d2 ```` block is its own graph, and each block owns the tree sections
+  below it, up to the next block. The graph on the canvas follows the editor's caret: moving into a
+  block turns Design mode on, and switching blocks switches the graph without taking focus from the
+  editor. The **Design** button, Ctrl+Shift+D and **Open in Design mode** act on the block at the
+  cursor, and **Start a state graph** writes the new block there. Node positions and folds are kept
+  per block in `.treedit-layout.json` (`"2:S1"`, `"2:S1 › item"`); bare keys from older files are read
+  as the first block's and rewritten prefixed on the next save. An edit in one block never touches
+  another block's lines. [examples/multi-design.md](examples/multi-design.md) holds a state diagram
+  and a flowchart side by side, both with an `Idle` node, to see the switch.
+
 ## 0.1.1 - 2026-11-09
 
 - Markdown preview: a Mermaid block that does not parse now shows one short line of error text instead

@@ -81,6 +81,38 @@ done
 
 STATE_CRLF = "```mermaid\r\nstateDiagram\r\n  A --> B\r\n```\r\n\r\n## A\r\n- a\r\n\r\n## B\r\n- b\r\n"
 
+# two graphs in one file; ids repeat across blocks, and each block owns the trees below it
+MULTI = """# Two graphs
+
+```mermaid
+stateDiagram-v2
+    [*] --> A
+    A --> B
+```
+
+## A
+
+- one
+
+## B
+
+- two
+
+```mermaid
+stateDiagram-v2
+    [*] --> A
+    A --> C
+```
+
+## A
+
+- second A
+
+## C
+
+- see
+"""
+
 
 @pytest.mark.parametrize("name", ["sample", "flow", "d2", "crlf"])
 def test_unedited_files_round_trip_byte_for_byte(lib, name):
@@ -396,3 +428,69 @@ def test_subtree_follows_a_breadth_first_tree_not_back_edges(lib):
     assert sub("Locked") == [] and sub("Loose") == []
     ring = "```mermaid\nflowchart LR\n  A --> B --> C --> A\n```\n"
     assert run(lib, "return D.subtree(D.parse(md), 'B');", md=ring) == ["C"]  # no entry point: the first node roots it
+
+
+# ---------- several graph blocks in one Markdown file ----------
+
+
+def test_each_graph_block_keeps_its_own_nodes_and_trees(lib):
+    r = run(
+        lib,
+        "return { one: D.parse(md, 1), two: D.parse(md, 2), at: [0, 15, 16, 28, 99].map(n => D.blockAt(md, n)),"
+        " blocks: D.blocks(md).map(b => b.index), all: D.parseAll(md).map(m => m.index) };",
+        md=MULTI,
+    )
+    assert [n["id"] for n in r["one"]["nodes"]] == ["[*]", "A", "B"]
+    assert {k: [i["text"] for i in t["items"]] for k, t in r["one"]["trees"].items()} == {
+        "A": ["one"],
+        "B": ["two"],
+    }
+    assert [n["id"] for n in r["two"]["nodes"]] == ["[*]", "A", "C"]
+    assert {k: [i["text"] for i in t["items"]] for k, t in r["two"]["trees"].items()} == {
+        "A": ["second A"],
+        "C": ["see"],
+    }
+    assert r["at"] == [1, 1, 2, 2, 2]  # the caret above the first block still belongs to block 1
+    assert r["blocks"] == [1, 2] and r["all"] == [1, 2]
+
+
+def test_an_edit_in_one_block_leaves_the_other_block_alone(lib):
+    head = MULTI.split("\n")[:16]  # everything before the second block's fence
+    r = run(lib, "const a = D.addNode(D.parse(md, 2)); return D.serialize(a.model, md);", md=MULTI)
+    assert r.split("\n")[:16] == head  # block 1 byte for byte
+    assert "    A --> C\n    S1\n```\n" in r  # the new node went into block 2's graph
+    assert r.endswith("## C\n\n- see\n\n## S1\n")  # and its tree after block 2's last tree
+    r = run(lib, "return D.renameNode(md, 'A', 'Q', 2);", md=MULTI)
+    assert "    A --> B\n" in r["md"] and "## A\n\n- one\n" in r["md"]  # block 1 untouched
+    assert "    Q --> C\n" in r["md"] and "## Q\n\n- second A\n" in r["md"]
+    r = run(lib, "const m = D.parse(md, 2); return D.serialize(D.deleteNode(m, 'C').model, md);", md=MULTI)
+    assert r.split("\n")[:16] == head and "## C" not in r
+
+
+def test_a_blocks_first_tree_goes_right_after_its_closing_fence(lib):
+    md = """# Middle
+
+```mermaid
+stateDiagram-v2
+    A --> B
+```
+
+```mermaid
+stateDiagram-v2
+    C --> D
+    S2
+```
+
+After both graphs.
+"""
+    r = tree_edit(lib, md, "D.insertItem(md, 'S2', null, 'new', 2)")
+    assert "```\n\n## S2\n\n- new\n\nAfter both graphs." in r["md"]  # before the text after the block
+    assert r["md"].count("## S2") == 1
+
+
+def test_starter_at_the_caret_adds_a_block_without_duplicating_front_matter(lib):
+    r = run(lib, "return D.starter(md, 'door', 12);", md=MULTI)
+    lines = r.split("\n")
+    assert lines[12:15] == ["```mermaid", "stateDiagram-v2", "```"]
+    assert "```\n\n## B\n" in r  # the paragraph the caret was in is kept and follows the new block
+    assert r.count("```mermaid") == 3 and "name:" not in r

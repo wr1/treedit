@@ -18,13 +18,18 @@ pulls its commits, pushes yours, and merges annotations and feedback changed on 
 work-file conflict is committed with its markers and pushed for the agent to resolve, by default.
 
 Markdown files preview with Mermaid diagrams, and with D2 diagrams through the installed `d2` CLI.
-A design Markdown file (a ```` ```mermaid ```` state diagram or flowchart, or a ```` ```d2 ````
-graph, plus one bullet tree per node under a heading or a top bullet named after the node; see
-[examples/door-design.md](examples/door-design.md)) opens as a graph with each node's tree as a
-transparent, foldable overlay. Any Markdown file can go into Design mode: the **Design** button (lit
-when the file already holds a graph), Ctrl+Shift+D, or **Open in Design mode** on the tree's
-right-click menu. A file without a graph offers **Start a state graph** (or press `n`), which adds
-a mermaid block and opens the first node’s name field; the file reopens in Design mode until you leave it. With the
+A design Markdown file — a ```` ```mermaid ```` state diagram or flowchart, or a ```` ```d2 ````
+graph, plus one bullet tree per node under a heading or a top bullet named after the node — opens as
+a graph with each node's tree as a transparent, foldable overlay. See
+[examples/door-design.md](examples/door-design.md) and
+[examples/multi-design.md](examples/multi-design.md), which holds two graphs in one file. One file
+may hold several graphs: each block owns the tree sections
+below it up to the next block, and the graph shown follows the editor's caret — moving into a block
+turns Design mode on, or switches to that block while it is on. Any Markdown file can go into Design
+mode: the **Design** button (lit when the file already holds a graph), Ctrl+Shift+D, or **Open in
+Design mode** on the tree's right-click menu; each takes the block at the cursor. A spot with no
+graph block offers **Start a state graph** (or press `n`), which adds a mermaid block there and opens
+the first node’s name field; the file reopens in Design mode until you leave it. With the
 graph focused, `n` adds a node linked from the active one, `a` a loose node (either way the next
 typing names it), `l` then a click links the active node to another, dragging moves it with the
 nodes under it (Shift+drag: only it), the arrows walk the graph (to the node along an edge that lies
@@ -36,7 +41,8 @@ id changes in the graph lines and its tree heading, while edge labels and prose 
 Clicking a node shows its section in the editor beside the graph (its tree, else its first graph
 line), and clicking a tree item shows that item's line; the keys stay with the graph. Every edit is
 one small splice of the Markdown in the editor beside it (change bars, drafts, save and undo as for
-typing); node positions go to `.treedit-layout.json`, never into the Markdown.
+typing); node positions and folds go to `.treedit-layout.json`, never into the Markdown, one set
+per graph block.
 Click an edge to label it with its event or condition (empty removes the label); after a link, the
 next typing labels the new edge. **Start a state graph** also writes skill-style front matter
 (`name`, a `description` to fill in, `treedit: design`), so a prompt built from the file says what
