@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Tree: right-click a row and choose **Pin subtree** to keep a link to it at the bottom of the tree
+  pane. Clicking the link opens the path's ancestors (and the folder itself) and scrolls straight to
+  its row; the × unpins it. Pins are kept per root in local storage and survive a reload, and a pin
+  whose subtree is deleted goes away on the next refresh. The tree now scrolls inside the pane, so
+  the pinned links and the timeline stay put.
+
+- Editor: `Tab` / `Shift+Tab` in a Markdown file now move the block at the caret, not just one
+  line. On a bullet, the item and its continuation and child lines move together, so the list keeps
+  its shape; on prose, the paragraph (or the heading, blockquote or table row) moves as one block.
+  A multi-line selection still indents every line it touches, and inside a fenced code block `Tab`
+  remains an ordinary indent.
+
 - Design mode: one Markdown file may hold several graphs. Every ```` ```mermaid ```` state diagram or
   flowchart and every ```` ```d2 ```` block is its own graph, and each block owns the tree sections
   below it, up to the next block. The graph on the canvas follows the editor's caret: moving into a

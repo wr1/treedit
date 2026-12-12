@@ -17,6 +17,10 @@ Working with an agent in a clone on another machine: Sync (and `treedit sync`) c
 pulls its commits, pushes yours, and merges annotations and feedback changed on both sides. A
 work-file conflict is committed with its markers and pushed for the agent to resolve, by default.
 
+In a deep tree, right-click a folder or file and choose **Pin subtree**: a link to it stays at the
+bottom of the tree pane, and clicking that link opens the path's ancestors and scrolls straight to
+it. Pins are kept per root and survive a reload.
+
 Markdown files preview with Mermaid diagrams, and with D2 diagrams through the installed `d2` CLI.
 A design Markdown file — a ```` ```mermaid ```` state diagram or flowchart, or a ```` ```d2 ````
 graph, plus one bullet tree per node under a heading or a top bullet named after the node — opens as
