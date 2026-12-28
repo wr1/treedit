@@ -70,7 +70,7 @@ you drag them. A `.typ` file gets a **Compile PDF** button in its file bar: it s
 
 ```sh
 uv tool install treedit      # or: pipx install treedit (Python 3.12+, Linux/macOS)
-make tool                    # from a checkout: the CLI plus the native window (needs Rust; make app-deps)
+make install                 # from a checkout: the CLI plus the native window (needs Rust; make app-deps)
 ```
 
 Without the `treedit-app` window, `treedit open` uses your web browser.

@@ -17,7 +17,14 @@ $(TREEDIT): pyproject.toml
 	uv venv -q $(VENV)
 	uv pip install -q -p $(VENV) -e .
 
-install: $(TREEDIT) ## Create .venv and install treedit (editable)
+install: ## Install treedit + the treedit-app window globally (uv tool bin dir)
+	uv tool install --force --reinstall-package treedit .
+	@if pkg-config --exists $(APP_PC); then \
+		cargo build --release -q --manifest-path app/Cargo.toml && \
+		install -m755 app/target/release/treedit-app "$$(uv tool dir --bin)/treedit-app" && \
+		$(MAKE) -s desktop && \
+		echo "installed $$(uv tool dir --bin)/treedit-app - treedit open uses the app window"; \
+	else echo "Tauri libraries missing (make app-deps) - installed the CLI only; treedit open uses the browser"; fi
 
 open: $(TREEDIT) ## Open ROOT in the app window, AGENT in the right pane (browser if Tauri libs are missing)
 	@if pkg-config --exists $(APP_PC); then cargo build -q --manifest-path app/Cargo.toml; \
@@ -47,14 +54,7 @@ skill: $(TREEDIT) ## Regenerate SKILL.md and install it for Claude Code / Hermes
 	$(TREEDIT) skill show > SKILL.md
 	$(TREEDIT) skill install
 
-tool: ## Install treedit + the treedit-app window globally (uv tool bin dir)
-	uv tool install --force --reinstall-package treedit .
-	@if pkg-config --exists $(APP_PC); then \
-		cargo build --release -q --manifest-path app/Cargo.toml && \
-		install -m755 app/target/release/treedit-app "$$(uv tool dir --bin)/treedit-app" && \
-		$(MAKE) -s desktop && \
-		echo "installed $$(uv tool dir --bin)/treedit-app - treedit open uses the app window"; \
-	else echo "Tauri libraries missing (make app-deps) - installed the CLI only; treedit open uses the browser"; fi
+tool: install ## Alias for install
 
 ICON_DIR := $(HOME)/.local/share/icons/hicolor
 icons: ## Re-render app/icons/*.png from src/treedit/logo.svg (needs inkscape)
