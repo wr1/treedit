@@ -583,7 +583,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   </aside>
   <div id="divider"></div>
   <section id="detail" tabindex="-1">
-    <div id="empty">Select a file to edit it or a plot to view it, or any file or folder to leave feedback for the agent.<br><br><small>Ctrl/Cmd+S saves · Ctrl/Cmd+N creates a file or folder · Ctrl+W / Ctrl+Q quits · Ctrl+F finds in the file · Enter in the header search looks through every file<br>Ctrl+Shift+←/→ moves between the tree, editor and agent panes · in the tree, ↑/↓ move and Enter opens<br>Ctrl+Z / Ctrl+Shift+Z undo and redo · Ctrl+/ comments lines, Shift+Alt+A a block<br>Ctrl/Cmd+click or Shift+click rows to view several at once<br>Right-click a row to copy or delete it (a tracked file goes with git rm), or Ctrl/Cmd+C to copy that subtree. Skill folders join their SKILL.md files, parent first<br>Plots (png, svg, pdf, …) open as a picture; SVG has a Source button<br>Select lines, then “+ Feedback” to comment on them for the agent</small></div>
+    <div id="empty">Select a file to edit it or a plot to view it, or any file or folder to leave feedback for the agent.<br><br><small>Ctrl/Cmd+S saves · Ctrl/Cmd+N creates a file or folder · Ctrl+W / Ctrl+Q quits · Ctrl+F finds in the file · Enter in the header search looks through every file<br>Ctrl+Shift+←/→ moves between the tree, editor and agent panes · in the tree, ↑/↓ move and Enter opens<br>Ctrl+Z / Ctrl+Shift+Z undo and redo · Ctrl+/ comments lines, Shift+Alt+A a block · Ctrl+X with no selection cuts the line<br>Ctrl/Cmd+click or Shift+click rows to view several at once<br>Right-click a row to copy or delete it (a tracked file goes with git rm), or Ctrl/Cmd+C to copy that subtree. Skill folders join their SKILL.md files, parent first<br>Plots (png, svg, pdf, …) open as a picture; SVG has a Source button<br>Select lines, then “+ Feedback” to comment on them for the agent</small></div>
     <div id="pane" hidden>
       <div class="bar">
         <span id="crumb"></span><span id="linkinfo"></span>
@@ -1698,6 +1698,7 @@ function sectionBody(st, n, f) {
     }));
     st.ta.addEventListener('keydown', e => {
       if (findKey(e, st.ta)) return;
+      if (cutKey(e, st.ta)) return;
       const ck = commentKey(e);
       if (ck) { e.preventDefault(); toggleComment(st.ta, st.path, ck === 'block'); return; }
       if (plainEnter(e)) { e.preventDefault(); autoIndent(st.ta, st.path); return; }
@@ -4396,6 +4397,36 @@ function autoIndent(ta, path) {  // Enter keeps the line's indent, one level mor
   replaceRange(ta, at, ta.selectionEnd, '\n' + ind);
 }
 const plainEnter = e => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.isComposing;
+function lineCutRange(v, at) {  // [from, to] of the line at AT, with its newline; an empty last line takes the newline before it
+  const ls = v.lastIndexOf('\n', at - 1) + 1, le0 = v.indexOf('\n', at);
+  if (le0 >= 0) return [ls, le0 + 1];
+  return ls === v.length && ls > 0 ? [ls - 1, v.length] : [ls, v.length];
+}
+function cutLine(ta) {  // Ctrl/Cmd+X with no selection: cut the current line
+  const v = ta.value, [a, b] = lineCutRange(v, ta.selectionStart);
+  if (a === b) return false;
+  ta.focus(); ta.setSelectionRange(a, b);
+  let ok = false;
+  try { ok = document.execCommand('cut'); } catch { ok = false; }  // the browser puts the line on the clipboard and deletes it
+  if (ok) return true;
+  const text = v.slice(a, b);  // a blocked clipboard: copy it ourselves, then delete the range
+  writeClipboard(text).then(copied => {
+    ta.focus(); ta.setSelectionRange(a, b);
+    H.nextKind = 'cmd';
+    let gone = false;
+    try { gone = document.execCommand('delete'); } catch { gone = false; }
+    if (!gone) { ta.setRangeText('', a, b, 'start'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (!copied) toast('Cut, but the clipboard was blocked', true);
+  });
+  return true;
+}
+function cutKey(e, ta) {  // true when it handled a Ctrl/Cmd+X with no selection
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.isComposing) return false;
+  if (e.key.toLowerCase() !== 'x' || ta.readOnly || ta.selectionStart !== ta.selectionEnd) return false;
+  e.preventDefault();
+  cutLine(ta);
+  return true;
+}
 function commentKey(e) {  // 'line' (Ctrl+/) | 'block' (Ctrl+Shift+/ or Shift+Alt+A) | null
   if (!(e.ctrlKey || e.metaKey)) return e.altKey && e.shiftKey && e.code === 'KeyA' ? 'block' : null;
   if (e.key === '/') return 'line';
@@ -4503,6 +4534,7 @@ editor.addEventListener('input', () => { if (!$('#findbar').hidden && F.ta === e
 
 editor.addEventListener('keydown', e => {
   if (S.file && S.file.kind === 'text' && findKey(e, editor)) return;
+  if (cutKey(e, editor)) return;
   const ck = commentKey(e);
   if (ck && S.file && S.file.kind === 'text' && !editor.readOnly) { e.preventDefault(); toggleComment(editor, S.file.path, ck === 'block'); return; }
   if (plainEnter(e) && S.file && S.file.kind === 'text' && !editor.readOnly) { e.preventDefault(); autoIndent(editor, S.file.path); return; }

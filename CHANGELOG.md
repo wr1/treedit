@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Editor: `Ctrl/Cmd+X` with no selection cuts the current line — the line and its newline go to the
+  clipboard, the caret moves to the start of the next line, and undo restores it. With a selection
+  it cuts the selection as before. Works in the main editor and the stacked section editors.
+
 - Tree: right-click a row and choose **Pin subtree** to keep a link to it at the bottom of the tree
   pane. Clicking the link opens the path's ancestors (and the folder itself) and scrolls straight to
   its row; the × unpins it. Pins are kept per root in local storage and survive a reload, and a pin
