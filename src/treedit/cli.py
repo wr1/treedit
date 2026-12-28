@@ -42,7 +42,7 @@ What it does
     otherwise you get a conflict banner with compare / load disk / overwrite.
   * Saves are atomic and check that the file hasn't changed since you opened it.
   * Create one or several files and folders in a go (one name per line), rename/move and delete
-    them; notes follow renames.
+    them; notes follow renames. In the tree, drag a row onto a folder to move it.
     Notes whose path disappeared are listed so you can reattach or drop them.
 
 Built on treeparse (Python 3.12+): `treedit --stub` / `-j` describe it. Binds to 127.0.0.1 by default.

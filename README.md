@@ -19,7 +19,8 @@ work-file conflict is committed with its markers and pushed for the agent to res
 
 In a deep tree, right-click a folder or file and choose **Pin subtree**: a link to it stays at the
 bottom of the tree pane, and clicking that link opens the path's ancestors and scrolls straight to
-it. Pins are kept per root and survive a reload.
+it. Pins are kept per root and survive a reload. Drag a row onto a folder to move it; notes,
+feedback and unsaved drafts follow.
 
 Markdown files preview with Mermaid diagrams, and with D2 diagrams through the installed `d2` CLI.
 A design Markdown file — a ```` ```mermaid ```` state diagram or flowchart, or a ```` ```d2 ````

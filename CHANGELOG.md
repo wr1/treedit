@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Tree: drag a file or folder onto another folder to move it. Dropping on a file
+  moves into that file's folder. A multi-selection moves together, a collapsed
+  folder opens if you hold the drag over it, and notes, feedback and unsaved
+  drafts follow the new path. The root and an opened folder stay put.
+
 - Editor: `Ctrl/Cmd+X` with no selection cuts the current line — the line and its newline go to the
   clipboard, the caret moves to the start of the next line, and undo restores it. With a selection
   it cuts the selection as before. Works in the main editor and the stacked section editors.

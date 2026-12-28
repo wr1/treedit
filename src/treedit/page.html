@@ -160,6 +160,10 @@ aside{width:var(--tree-w);min-width:220px;max-width:75vw;overflow:auto;backgroun
 .row{background-image:linear-gradient(var(--mark,transparent),var(--mark,transparent))}
 .row:hover{background-color:color-mix(in srgb,var(--sel) 55%,transparent)}
 .row.sel{background:var(--sel);border-left-color:var(--accent)}
+.row.dragging{opacity:.45}
+.row.drop-ok,.pin.drop-ok{background:var(--sel);outline:1px solid var(--accent);outline-offset:-1px}
+.pin.drop-ok{border-color:var(--accent)}
+#treescroll.drop-ok{outline:1px dashed var(--accent);outline-offset:-2px}
 .row.heat .name,.row.heat .count{color:var(--hc)}
 .row.flash{animation:flash 1.2s ease-out}
 @keyframes flash{from{background:var(--note-bg)}to{}}
@@ -583,7 +587,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   </aside>
   <div id="divider"></div>
   <section id="detail" tabindex="-1">
-    <div id="empty">Select a file to edit it or a plot to view it, or any file or folder to leave feedback for the agent.<br><br><small>Ctrl/Cmd+S saves · Ctrl/Cmd+N creates a file or folder · Ctrl+W / Ctrl+Q quits · Ctrl+F finds in the file · Enter in the header search looks through every file<br>Ctrl+Shift+←/→ moves between the tree, editor and agent panes · in the tree, ↑/↓ move and Enter opens<br>Ctrl+Z / Ctrl+Shift+Z undo and redo · Ctrl+/ comments lines, Shift+Alt+A a block · Ctrl+X with no selection cuts the line<br>Ctrl/Cmd+click or Shift+click rows to view several at once<br>Right-click a row to copy or delete it (a tracked file goes with git rm), or Ctrl/Cmd+C to copy that subtree. Skill folders join their SKILL.md files, parent first<br>Plots (png, svg, pdf, …) open as a picture; SVG has a Source button<br>Select lines, then “+ Feedback” to comment on them for the agent</small></div>
+    <div id="empty">Select a file to edit it or a plot to view it, or any file or folder to leave feedback for the agent.<br><br><small>Ctrl/Cmd+S saves · Ctrl/Cmd+N creates a file or folder · Ctrl+W / Ctrl+Q quits · Ctrl+F finds in the file · Enter in the header search looks through every file<br>Ctrl+Shift+←/→ moves between the tree, editor and agent panes · in the tree, ↑/↓ move and Enter opens<br>Ctrl+Z / Ctrl+Shift+Z undo and redo · Ctrl+/ comments lines, Shift+Alt+A a block · Ctrl+X with no selection cuts the line<br>Ctrl/Cmd+click or Shift+click rows to view several at once<br>Drag a row onto a folder to move it (notes and unsaved drafts follow)<br>Right-click a row to copy or delete it (a tracked file goes with git rm), or Ctrl/Cmd+C to copy that subtree. Skill folders join their SKILL.md files, parent first<br>Plots (png, svg, pdf, …) open as a picture; SVG has a Source button<br>Select lines, then “+ Feedback” to comment on them for the agent</small></div>
     <div id="pane" hidden>
       <div class="bar">
         <span id="crumb"></span><span id="linkinfo"></span>
@@ -906,6 +910,7 @@ function chainRow(chain, depth, picked, showNotes, showCounts, heat) {
     }
   }
   r.append(el('span', 'caret', ''), name);
+  armTreeRow(r);
   rowMarks(r, leaf.path, false);
   const noteAt = [...chain].reverse().find(x => S.notes[noteKey(x.path)]), note = noteAt && S.notes[noteKey(noteAt.path)];
   if (note && showNotes) {
@@ -957,6 +962,7 @@ function renderRecent(f) {
     const r = el('div', 'row' + (picked(n.path) ? ' sel' : '') + (S.flashPaths.has(n.path) ? ' flash' : ''));
     r.dataset.path = n.path;
     r.append(el('span', 'caret', ''), el('span', 'name', n.path));
+    armTreeRow(r);
     rowMarks(r, n.path, false);
     if (heat && n.rank != null) { r.classList.add('heat'); r.style.setProperty('--hc', heatColor(n.rank)); }
     const c = S.changes[n.path];
@@ -1076,6 +1082,7 @@ function renderTree() {
   if (S.orderMode === 'recent') {
     renderRecent(f);
     renderPins();
+    paintTreeDrag();
     pane.scrollTop = top; pane.scrollLeft = left;
     return;
   }
@@ -1102,6 +1109,7 @@ function renderTree() {
     const caret = el('span', 'caret', expandable ? (open ? '▾' : '▸') : (isDir ? '·' : ''));
     caret.onclick = e => { e.stopPropagation(); if (expandable) toggle(n.path); };
     r.append(caret, el('span', 'name' + (isDir ? ' dir' : ''), (n.path === '' ? S.rootName : n.name) + (isDir ? '/' : '')));
+    armTreeRow(r);
     const chips = n.mount ? harnessChips(n.mount) : null;
     if (chips) r.append(chips);
     rowMarks(r, n.path, isDir);
@@ -1138,6 +1146,7 @@ function renderTree() {
   renderOrphans();
   renderHeaderChips();
   renderPins();
+  paintTreeDrag();
   pane.scrollTop = top; pane.scrollLeft = left;
 }
 function multiClick(path, range, additive) {
@@ -1415,7 +1424,10 @@ async function poll(force) {
   try {
     const { version } = await api('GET', '/api/version');
     setLive('on');
-    if (force || version !== S.version) await loadTree();
+    if (force || version !== S.version) {
+      if (treeDrag || treeMoveBusy) { if (treeDrag) treeDrag.refresh = true; }
+      else await loadTree();
+    }
     await pollTerms();
   } catch (e) { setLive('off'); }
   finally { polling = false; }
@@ -5503,17 +5515,171 @@ function newAtDepth() {
   openModal('New', box, [cancel, create]);
   ta.focus();
 }
+function remapMovedPath(p, from, to) {  // P after FROM moved to TO; other paths stay
+  if (p === from) return to;
+  if (p && from && p.startsWith(from + '/')) return to + p.slice(from.length);
+  return p;
+}
+function remapClientMove(from, to) {  // keep the open file, drafts, pins and selection on the new path
+  if (S.file && S.file.path) S.file.path = remapMovedPath(S.file.path, from, to);
+  for (const [k, b] of [...S.bufs]) {
+    const n = remapMovedPath(k, from, to);
+    if (n !== k) { S.bufs.delete(k); S.bufs.set(n, b); }
+  }
+  for (const [k, v] of [...S.draftSent]) {
+    const n = remapMovedPath(k, from, to);
+    if (n !== k) { S.draftSent.delete(k); S.draftSent.set(n, v); }
+  }
+  for (const p of [...S.expanded]) {
+    const n = remapMovedPath(p, from, to);
+    if (n !== p) { S.expanded.delete(p); S.expanded.add(n); }
+  }
+  if (S.expanded.has(from)) S.expanded.add(to);
+  S.pins = S.pins.map(p => remapMovedPath(p, from, to));
+  store(pinsKey(), S.pins);
+  if (S.sel != null) S.sel = remapMovedPath(S.sel, from, to);
+  if (S.anchor != null) S.anchor = remapMovedPath(S.anchor, from, to);
+  if (S.multi.size) S.multi = new Set([...S.multi].map(p => remapMovedPath(p, from, to)));
+}
+function treeMounts() {
+  if (!S.tree || !S.tree.multi) return [];
+  return (S.tree.children || []).map(c => c.path);
+}
+function treeCanDrag(path) {
+  if (!path) return false;
+  const n = S.byPath.get(path);
+  return !!(n && !n.mount);
+}
+function armTreeRow(r) {
+  r.draggable = treeCanDrag(r.dataset.path);
+}
+function treeDropFolder(path, type) {  // the folder a drop on PATH lands in
+  return type === 'dir' ? path : parentOf(path);
+}
+function treeMountOf(path, mounts) {
+  if (!mounts || !mounts.length) return '';
+  for (const m of mounts) if (path === m || path.startsWith(m + '/')) return m;
+  return '';
+}
+function treeDragSources(path, selected, order) {
+  const sel = Array.isArray(selected) ? selected : [];
+  const paths = sel.includes(path) ? sel : [path];
+  return copyRoots(paths.filter(p => p), order);
+}
+function planTreeDrop(sources, dest, known, mounts) {  // { moves } or { error }
+  const list = Array.isArray(sources) ? sources.filter(p => p) : [];
+  if (!list.length) return { error: 'Nothing to move' };
+  if (dest == null) return { error: 'Drop onto a folder' };
+  const have = new Set(known || []);
+  const opened = Array.isArray(mounts) ? mounts : [];
+  if (dest !== '' && !have.has(dest)) return { error: dest + ' is gone' };
+  if (opened.length && (dest === '' || !treeMountOf(dest, opened))) return { error: 'Drop into one of the opened folders' };
+  const destMount = treeMountOf(dest, opened);
+  const moves = [], names = new Set();
+  for (const from of list) {
+    if (opened.includes(from)) return { error: 'An opened folder stays where it is' };
+    if (from === dest || (dest && dest.startsWith(from + '/'))) return { error: 'Cannot move a folder into itself' };
+    if (opened.length && treeMountOf(from, opened) !== destMount) return { error: 'A move stays inside one opened folder' };
+    const name = from.split('/').pop();
+    if (names.has(name)) return { error: 'Two items are named ' + name };
+    names.add(name);
+    const to = dest ? dest + '/' + name : name;
+    if (to === from) continue;
+    if (have.has(to)) return { error: to + ' already exists' };
+    moves.push({ from: from, to: to });
+  }
+  if (!moves.length) return { error: 'Already in that folder' };
+  return { moves: moves };
+}
+let treeDrag = null;  // { sources, over, overPath, refresh, expandT, expandP }
+let treeMoveBusy = false;
+function treeDropDest(e) {
+  const pin = e.target.closest && e.target.closest('.pin');
+  if (pin && pin.dataset.path != null) {
+    const n = S.byPath.get(pin.dataset.path);
+    return n ? treeDropFolder(pin.dataset.path, n.type) : null;
+  }
+  const path = rowPath(e);
+  if (path == null) {
+    const scroll = $('#treescroll');
+    if (e.target !== scroll && !(scroll.contains && scroll.contains(e.target))) return null;
+    if (S.tree && S.tree.multi) return null;
+    return '';
+  }
+  const n = S.byPath.get(path);
+  return n ? treeDropFolder(path, n.type) : null;
+}
+function paintTreeDrag() {
+  const pane = $('#treescroll');
+  if (pane) pane.classList.toggle('drop-ok', !!(treeDrag && treeDrag.over === '' && treeDrag.overPath == null && !(S.tree && S.tree.multi)));
+  for (const r of $('#tree').querySelectorAll('.row')) {
+    const p = r.dataset.path;
+    const dragged = !!(treeDrag && treeDrag.sources.some(s => p === s || (p && p.startsWith(s + '/'))));
+    r.classList.toggle('dragging', dragged);
+    r.classList.toggle('drop-ok', !!(treeDrag && treeDrag.over != null && treeDrag.overPath != null && p === treeDrag.overPath));
+  }
+  const pins = $('#pins');
+  if (!pins) return;
+  for (const b of pins.querySelectorAll('.pin')) {
+    const p = b.dataset.path, n = S.byPath.get(p);
+    const folder = n ? treeDropFolder(p, n.type) : null;
+    b.classList.toggle('drop-ok', !!(treeDrag && treeDrag.over != null && folder === treeDrag.over && treeDrag.overPath == null));
+  }
+}
+function treeDragScroll(e) {
+  const s = $('#treescroll'), box = s.getBoundingClientRect(), edge = 28;
+  if (e.clientY < box.top + edge) s.scrollTop -= 14;
+  else if (e.clientY > box.bottom - edge) s.scrollTop += 14;
+}
+function treeDragExpand(path) {
+  if (!treeDrag || !path) return;
+  const n = S.byPath.get(path);
+  if (!n || n.type !== 'dir' || n.linked || !(n.children || []).length) return;
+  if (S.expanded.has(path) || $('#filter').value.trim()) return;
+  if (treeDrag.expandP === path) return;
+  clearTimeout(treeDrag.expandT);
+  treeDrag.expandP = path;
+  treeDrag.expandT = setTimeout(() => {
+    if (!treeDrag) return;
+    S.expanded.add(path); store('expanded', [...S.expanded]);
+    renderTree();
+  }, 550);
+}
+function clearTreeDrag() {
+  if (treeDrag) clearTimeout(treeDrag.expandT);
+  treeDrag = null;
+  paintTreeDrag();
+}
+async function applyTreeMoves(moves, dest) {
+  stashSingle();
+  let done = 0;
+  try {
+    for (const m of moves) {
+      await api('POST', '/api/rename', { from: m.from, to: m.to });
+      remapClientMove(m.from, m.to);
+      done++;
+    }
+  } catch (e) { toast(e.message, true); }
+  if (!done) return;
+  const open = moves[done - 1].to;
+  expandTo(open);  // open the destination folder so the moved row is visible
+  S.multi.clear();
+  S.sel = null;
+  await loadTree();
+  if (S.byPath.has(open)) await select(open);
+  if (done === moves.length) {
+    const where = dest ? dest + '/' : ((S.rootName || '') + '/');
+    toast(done === 1 ? 'Moved ' + moves[0].from.split('/').pop() + ' to ' + where : 'Moved ' + done + ' items to ' + where);
+  }
+}
 async function renameSel() {
   const p = S.sel; if (!p) return;
   const to = prompt('Rename / move to (path relative to the root):', p);
   if (!to || to.trim() === p) return;
   const dest = to.trim().replace(/^\/+|\/+$/g, '');
   try {
-      await api('POST', '/api/rename', { from: p, to: dest });
-    if (S.file && (S.file.path === p || S.file.path.startsWith(p + '/'))) S.file.path = dest + S.file.path.slice(p.length);
-    for (const [k, b] of [...S.bufs]) if (k === p || k.startsWith(p + '/')) { S.bufs.delete(k); S.bufs.set(dest + k.slice(p.length), b); }
-    for (const [k, v] of [...S.draftSent]) if (k === p || k.startsWith(p + '/')) { S.draftSent.delete(k); S.draftSent.set(dest + k.slice(p.length), v); }
-    if (S.expanded.has(p)) S.expanded.add(dest);
+    await api('POST', '/api/rename', { from: p, to: dest });
+    remapClientMove(p, dest);
     S.sel = dest; expandTo(dest); history.replaceState(null, '', '#' + encodeURIComponent(dest));
     await loadTree();
   } catch (e) { toast(e.message, true); }
@@ -5846,6 +6012,63 @@ $('#treepane').addEventListener('contextmenu', e => {
   e.preventDefault();
   openCtx(e.clientX, e.clientY, path);
 });
+$('#treepane').addEventListener('dragstart', e => {
+  const row = e.target.closest && e.target.closest('.row');
+  if (!row || !treeCanDrag(row.dataset.path) || (e.target.closest && e.target.closest('.hchip'))) { e.preventDefault(); return; }
+  const sources = treeDragSources(row.dataset.path, [...S.multi], S.order);
+  if (!sources.length) { e.preventDefault(); return; }
+  treeDrag = { sources: sources, over: null, overPath: null, refresh: false, expandT: 0, expandP: null };
+  if (e.dataTransfer) {
+    e.dataTransfer.setData('text/plain', sources.join('\n'));
+    e.dataTransfer.setData('application/x-treedit-paths', JSON.stringify(sources));
+    e.dataTransfer.effectAllowed = 'move';
+  }
+  paintTreeDrag();
+});
+$('#treepane').addEventListener('dragover', e => {
+  if (!treeDrag) return;
+  e.preventDefault();
+  treeDragScroll(e);
+  const dest = treeDropDest(e);
+  const plan = dest == null ? { error: 'Drop onto a folder' } : planTreeDrop(treeDrag.sources, dest, [...S.byPath.keys()], treeMounts());
+  if (e.dataTransfer) e.dataTransfer.dropEffect = plan.moves ? 'move' : 'none';
+  const path = rowPath(e);
+  const over = plan.moves ? dest : null;
+  const overPath = plan.moves ? path : null;
+  if (treeDrag.over !== over || treeDrag.overPath !== overPath) {
+    treeDrag.over = over; treeDrag.overPath = overPath;
+    paintTreeDrag();
+  }
+  if (plan.moves && path != null) {
+    const n = S.byPath.get(path);
+    if (n && n.type === 'dir') treeDragExpand(path);
+  }
+});
+$('#treepane').addEventListener('drop', async e => {
+  if (!treeDrag) return;
+  e.preventDefault();
+  const sources = treeDrag.sources.slice();
+  const dest = treeDropDest(e);
+  const refresh = treeDrag.refresh;
+  clearTimeout(treeDrag.expandT);
+  treeMoveBusy = true;
+  treeDrag = null;
+  paintTreeDrag();
+  const plan = planTreeDrop(sources, dest, [...S.byPath.keys()], treeMounts());
+  try {
+    if (!plan.moves) toast(plan.error, true);
+    else await applyTreeMoves(plan.moves, dest);
+  } finally {
+    treeMoveBusy = false;
+    if (refresh) poll();
+  }
+});
+$('#treepane').addEventListener('dragend', () => {
+  if (treeMoveBusy) return;
+  const refresh = treeDrag && treeDrag.refresh;
+  clearTreeDrag();
+  if (refresh) poll();
+});
 $('#treescroll').addEventListener('scroll', hideCtx);
 document.addEventListener('pointerdown', e => { if (!(e.target.closest && e.target.closest('#ctx'))) hideCtx(); });
 window.addEventListener('resize', () => {
@@ -6149,7 +6372,7 @@ if (!$('#auto').checked) setLive('paused');
 fitPanes();
 requestAnimationFrame(fitPanes);  // clientWidth is 0 until the first layout
 setInterval(() => {  // let highlights and change bars fade
-  if (!Object.keys(S.changes).length) return;
+  if (!Object.keys(S.changes).length || treeDrag || treeMoveBusy) return;
   renderTree(); renderMarks(); for (const st of S.msec.values()) if (st.ta) sectionMarks(st);
 }, 30000);
 loadTree().then(() => {
